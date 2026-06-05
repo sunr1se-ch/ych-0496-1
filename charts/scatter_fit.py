@@ -8,6 +8,25 @@ COLORS = {33: "#1f77b4", 45: "#ff7f0e"}
 def create_scatter_fit_chart(fit_data: Dict[int, Dict], recommended_range: Tuple[float, float]) -> go.Figure:
     fig = go.Figure()
 
+    if not fit_data:
+        fig.update_layout(
+            title="Tracking Force vs THD (按 RPM 分组)",
+            xaxis_title="Tracking Force (g)",
+            yaxis_title="THD (%)",
+            template="plotly_white",
+            height=550,
+            annotations=[dict(
+                text="无数据",
+                showarrow=False,
+                xref="paper",
+                yref="paper",
+                x=0.5,
+                y=0.5,
+                font=dict(size=20)
+            )]
+        )
+        return fig
+
     for rpm, data in fit_data.items():
         fig.add_trace(go.Scatter(
             x=data["x"],
@@ -29,22 +48,23 @@ def create_scatter_fit_chart(fit_data: Dict[int, Dict], recommended_range: Tuple
 
         fig.add_trace(go.Scatter(
             x=[data["optimal_force"]],
-            y=[min(data["y_fit"])],
+            y=[data["min_thd"]],
             mode="markers",
             name=f"{rpm} RPM 最优力",
             marker=dict(color=COLORS[rpm], size=12, symbol="star", line=dict(color="black", width=1)),
-            hovertemplate=f"{rpm} RPM 最优<br>Force: %{{x:.2f}}g<br>Min THD: {data['min_thd']:.3f}%<extra></extra>"
+            hovertemplate=f"{rpm} RPM 最优<br>Force: %{{x:.2f}}g<br>THD: {data['min_thd']:.3f}%<extra></extra>"
         ))
 
-    fig.add_vrect(
-        x0=recommended_range[0],
-        x1=recommended_range[1],
-        fillcolor="rgba(34, 197, 94, 0.2)",
-        layer="below",
-        line_width=0,
-        annotation_text="推荐区间",
-        annotation_position="top left"
-    )
+    if recommended_range is not None:
+        fig.add_vrect(
+            x0=recommended_range[0],
+            x1=recommended_range[1],
+            fillcolor="rgba(34, 197, 94, 0.2)",
+            layer="below",
+            line_width=0,
+            annotation_text="推荐区间",
+            annotation_position="top left"
+        )
 
     fig.update_layout(
         title="Tracking Force vs THD (按 RPM 分组)",
@@ -61,6 +81,25 @@ def create_scatter_fit_chart(fit_data: Dict[int, Dict], recommended_range: Tuple
 
 def create_boxplot_chart(df: pd.DataFrame) -> go.Figure:
     fig = go.Figure()
+
+    if df.empty:
+        fig.update_layout(
+            title="L/R 通道 THD 对比 (箱线图)",
+            xaxis_title="RPM",
+            yaxis_title="THD (%)",
+            template="plotly_white",
+            height=450,
+            annotations=[dict(
+                text="无数据",
+                showarrow=False,
+                xref="paper",
+                yref="paper",
+                x=0.5,
+                y=0.5,
+                font=dict(size=20)
+            )]
+        )
+        return fig
 
     for channel in ["L", "R"]:
         channel_data = df[df["channel"] == channel]

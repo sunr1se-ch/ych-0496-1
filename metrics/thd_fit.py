@@ -1,6 +1,6 @@
 import numpy as np
 import pandas as pd
-from typing import Dict, Tuple
+from typing import Dict, Tuple, Optional
 
 
 def fit_quadratic(x: np.ndarray, y: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
@@ -21,40 +21,53 @@ def find_optimal_force(x: np.ndarray, y: np.ndarray) -> float:
     return float(optimal_x)
 
 
-def compute_recommended_range(df: pd.DataFrame) -> Tuple[float, float]:
+def compute_recommended_range(df: pd.DataFrame) -> Optional[Tuple[float, float]]:
+    if df.empty:
+        return None
     rpm_groups = df.groupby("rpm")
+    if len(rpm_groups) == 0:
+        return None
     intervals = []
 
     for rpm, group in rpm_groups:
         x = group["tracking_force_g"].values
         y = group["thd_pct"].values
-        optimal = find_optimal_force(x, y)
-        intervals.append((optimal - 0.1, optimal + 0.1))
+        if len(x) == 0:
+            continue
+        min_thd_force = x[np.argmin(y)]
+        intervals.append((min_thd_force - 0.1, min_thd_force + 0.1))
+
+    if len(intervals) == 0:
+        return None
 
     lower = max(interval[0] for interval in intervals)
     upper = min(interval[1] for interval in intervals)
 
     if lower > upper:
-        mid = (lower + upper) / 2
-        lower = mid - 0.05
-        upper = mid + 0.05
+        return None
 
     return round(lower, 3), round(upper, 3)
 
 
 def get_fit_by_rpm(df: pd.DataFrame) -> Dict[int, Dict]:
     result = {}
+    if df.empty:
+        return result
     for rpm, group in df.groupby("rpm"):
         x = group["tracking_force_g"].values
         y = group["thd_pct"].values
+        if len(x) == 0:
+            continue
         x_fit, y_fit = fit_quadratic(x, y)
         optimal = find_optimal_force(x, y)
+        coeffs = np.polyfit(x, y, 2)
+        thd_at_optimal = np.polyval(coeffs, optimal)
         result[int(rpm)] = {
             "x": x,
             "y": y,
             "x_fit": x_fit,
             "y_fit": y_fit,
             "optimal_force": round(optimal, 3),
-            "min_thd": round(float(y.min()), 4)
+            "min_thd": round(float(thd_at_optimal), 4)
         }
     return result

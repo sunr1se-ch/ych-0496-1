@@ -19,6 +19,9 @@ clean_df, wf_removed = filter_wow_flutter(raw_df)
 
 force_min, force_max = get_force_range(clean_df)
 
+if clean_df.empty:
+    force_min, force_max = 0.0, 1.0
+
 with st.sidebar:
     st.header("⚙️ 筛选控制")
 
@@ -28,7 +31,8 @@ with st.sidebar:
         max_value=float(force_max),
         value=(float(force_min), float(force_max)),
         step=0.05,
-        format="%.2f"
+        format="%.2f",
+        disabled=clean_df.empty
     )
 
     st.info(
@@ -39,19 +43,25 @@ with st.sidebar:
 
     st.markdown("---")
     st.subheader("🎯 推荐 Tracking Force 区间")
-    st.success(
-        f"**{recommended_range[0]:.2f}g ~ {recommended_range[1]:.2f}g**\n\n"
-        f"*(各组 THD 最小 force ± 0.1g 的交集)*"
-    )
+    if recommended_range is not None:
+        st.success(
+            f"**{recommended_range[0]:.2f}g ~ {recommended_range[1]:.2f}g**\n\n"
+            f"*(各组 THD 最小 force ± 0.1g 的交集)*"
+        )
+    else:
+        st.warning("**无共同推荐区间**\n\n*(各组 THD 最小 force ± 0.1g 无交集)*")
 
     fit_data = get_fit_by_rpm(clean_df)
     st.markdown("---")
     st.subheader("📊 各组最优值")
-    for rpm, data in fit_data.items():
-        st.markdown(
-            f"**{rpm} RPM**: {data['optimal_force']:.2f}g "
-            f"(THD {data['min_thd']:.3f}%)"
-        )
+    if fit_data:
+        for rpm, data in fit_data.items():
+            st.markdown(
+                f"**{rpm} RPM**: {data['optimal_force']:.2f}g "
+                f"(THD {data['min_thd']:.3f}%)"
+            )
+    else:
+        st.markdown("**—**")
 
 filtered_df = filter_force_range(clean_df, selected_range[0], selected_range[1])
 
@@ -63,7 +73,10 @@ with col2:
 with col3:
     st.metric("筛选力区间", f"{selected_range[0]:.2f}–{selected_range[1]:.2f}g")
 with col4:
-    st.metric("平均 THD", f"{filtered_df['thd_pct'].mean():.3f}%")
+    if len(filtered_df) > 0:
+        st.metric("平均 THD", f"{filtered_df['thd_pct'].mean():.3f}%")
+    else:
+        st.metric("平均 THD", "—")
 
 st.markdown("---")
 

@@ -23,4 +23,6 @@ def filter_force_range(df: pd.DataFrame, min_force: float, max_force: float) -> 
 
 
 def get_force_range(df: pd.DataFrame) -> tuple[float, float]:
+    if df.empty:
+        return 0.0, 0.0
     return float(df["tracking_force_g"].min()), float(df["tracking_force_g"].max())
