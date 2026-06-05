@@ -1,6 +1,6 @@
 import numpy as np
 import pandas as pd
-from typing import Dict, Tuple, Optional
+from typing import Dict, Tuple, Optional, List
 
 
 def fit_quadratic(x: np.ndarray, y: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
@@ -71,3 +71,85 @@ def get_fit_by_rpm(df: pd.DataFrame) -> Dict[int, Dict]:
             "min_thd": round(float(thd_at_optimal), 4)
         }
     return result
+
+
+def assign_force_bins(df: pd.DataFrame, bin_width: float = 0.05) -> pd.DataFrame:
+    df = df.copy()
+    min_force = df["tracking_force_g"].min()
+    df["force_bin"] = (np.floor((df["tracking_force_g"] - min_force) / bin_width) * bin_width + min_force).round(3)
+    return df
+
+
+def compute_channel_imbalance(df: pd.DataFrame, bin_width: float = 0.05) -> pd.DataFrame:
+    if df.empty:
+        return pd.DataFrame()
+
+    df_binned = assign_force_bins(df, bin_width)
+
+    grouped = df_binned.groupby(["rpm", "force_bin", "channel"]).agg(
+        thd_median=("thd_pct", "median"),
+        sample_count=("thd_pct", "count")
+    ).reset_index()
+
+    pivoted = grouped.pivot(
+        index=["rpm", "force_bin"],
+        columns="channel",
+        values=["thd_median", "sample_count"]
+    ).reset_index()
+
+    pivoted.columns = ["rpm", "force_bin", "thd_L", "thd_R", "count_L", "count_R"]
+
+    pivoted["delta_thd_pct"] = np.abs(pivoted["thd_L"] - pivoted["thd_R"])
+
+    pivoted = pivoted.dropna(subset=["thd_L", "thd_R"])
+
+    return pivoted
+
+
+def get_imbalanced_sessions(df: pd.DataFrame, imbalance_df: pd.DataFrame,
+                             threshold: float = 0.15) -> pd.DataFrame:
+    if df.empty or imbalance_df.empty:
+        return pd.DataFrame()
+
+    imbalanced_bins = imbalance_df[imbalance_df["delta_thd_pct"] > threshold]
+
+    if imbalanced_bins.empty:
+        return pd.DataFrame()
+
+    df_binned = assign_force_bins(df)
+
+    merged = df_binned.merge(
+        imbalanced_bins[["rpm", "force_bin", "delta_thd_pct"]],
+        on=["rpm", "force_bin"],
+        how="inner"
+    )
+
+    return merged.drop(columns=["force_bin"])
+
+
+def add_channel_delta_column(df: pd.DataFrame, bin_width: float = 0.05) -> pd.DataFrame:
+    if df.empty:
+        df = df.copy()
+        df["channel_delta_pct"] = np.nan
+        return df
+
+    imbalance_df = compute_channel_imbalance(df, bin_width)
+
+    if imbalance_df.empty:
+        df = df.copy()
+        df["channel_delta_pct"] = np.nan
+        return df
+
+    df_binned = assign_force_bins(df, bin_width)
+
+    delta_map = {}
+    for _, row in imbalance_df.iterrows():
+        key = (int(row["rpm"]), float(row["force_bin"]))
+        delta_map[key] = row["delta_thd_pct"]
+
+    df_binned["channel_delta_pct"] = df_binned.apply(
+        lambda r: delta_map.get((int(r["rpm"]), float(r["force_bin"])), np.nan),
+        axis=1
+    )
+
+    return df_binned.drop(columns=["force_bin"])
